@@ -26,7 +26,10 @@ export function updateAsset(record, changes) {
   if (!changes || Array.isArray(changes) || typeof changes !== 'object') return null;
   const next = asAsset(record);
   for (const key of editable) {
-    if (Object.hasOwn(changes, key)) next[key] = changes[key];
+    if (Object.hasOwn(changes, key)) {
+      const nullable = ['remark','number','platforms','provider','cycle','notifyAdvance','notifyInterval','notifyCount'];
+      next[key] = changes[key] === null && nullable.includes(key) ? '' : changes[key];
+    }
   }
   if (typeof next.name !== 'string' || !next.name.trim() ||
       typeof next.category !== 'string' || !next.category.trim()) return null;

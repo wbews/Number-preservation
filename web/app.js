@@ -202,6 +202,7 @@ function home() {
    btn('grid', '卡片', 'LayoutGrid') + btn('list', '列表', 'List')
  }</div></div>
  <div id="chips"></div><div id="results"></div>`;
+  $('#query').disabled = privacy;
   $('#query').oninput = (e) => {
     q = e.target.value;
     num = 1;
@@ -242,7 +243,7 @@ const filterNames = {
 function render() {
   if (page !== 'home' || !$('#stats')) return;
   const active = rows.filter((a) => !!a.archived === archive);
-  const base = active.filter((a) => filtered(a) && matchText(a, q, category(a.category).name));
+  const base = active.filter((a) => filtered(a) && (privacy || matchText(a, q, category(a.category).name)));
   const selected = base.filter((a) => !cat || a.category === cat);
   const counts = tally(selected);
   $('#stats').innerHTML = Object.entries(statusTitles)
@@ -534,7 +535,7 @@ function editForm(a = {}, duplicate = false) {
  )}
  ${groups(
    'Telegram 提醒设置',
-   '<small class="wide">默认提前 15、7、3、1 天和到期当天提醒，过期后每 7 天一次。填写下方任一数字后，到期前按自定义间隔提醒，次数上限仅限到期前。</small>' +
+   '<small class="wide">默认提前 15、7、3、1 天和到期当天提醒，过期后每 7 天一次。填写下方任一数字后，到期前按自定义间隔提醒。</small>' +
      check('启用提醒', 'remindersEnabled', a.remindersEnabled !== false) +
      input(
        '提前提醒（天）',
@@ -550,7 +551,8 @@ function editForm(a = {}, duplicate = false) {
        'number',
        'min="1" placeholder="默认 1"'
      ) +
-     input('最多提醒次数', 'notifyCount', a.notifyCount, 'number', 'min="0" placeholder="默认不限"')
+     input('提醒次数上限', 'notifyCount', a.notifyCount, 'number', 'min="0" placeholder="不限"') +
+     '<small class="wide">留空或填写 0 表示不限次数。次数上限仅适用于到期前的提醒。</small>'
  )}
  <label class="remark"><span id="remarkTitle">备注</span><textarea name="remark" rows="2" placeholder="选填">${esc(
    a.remark
@@ -813,7 +815,7 @@ function ruleDescription(a) {
     ' 天，每 ' +
     (Number(a.notifyInterval) || 1) +
     ' 天一次' +
-    (Number(a.notifyCount) ? '，最多 ' + a.notifyCount + ' 次' : '')
+    (Number(a.notifyCount) ? '，最多 ' + a.notifyCount + ' 次' : '，次数不限')
   );
 }
 function previewMessage(a) {
@@ -1075,6 +1077,7 @@ async function readVault(key) {
   dismissDialog();
   vault();
 }
+let otpTimer;
 function login() {
   $('.brand').disabled = true;
   $('nav').innerHTML = '';
@@ -1133,6 +1136,7 @@ async function submitForm(form) {
     }
     case 'login': {
       const r = await api('auth/verify', 'POST', d);
+      clearInterval(otpTimer);
       localStorage.setItem('esim_auth_token', r.token);
       return start();
     }
@@ -1202,15 +1206,20 @@ async function action(el) {
       await api('auth/send', 'POST');
       notify('验证码已发送至 Telegram');
       el.disabled = true;
-      let n = 60;
-      const t = setInterval(() => {
-        el.textContent = --n + ' 秒后可重发';
-        if (!n) {
-          clearInterval(t);
+      const original = el.innerHTML;
+      const until = Date.now() + 60000;
+      const tick = () => {
+        if (!el.isConnected) return clearInterval(otpTimer);
+        const seconds = Math.ceil((until - Date.now()) / 1000);
+        if (seconds > 0) el.textContent = seconds + ' 秒后可重发';
+        else {
+          clearInterval(otpTimer);
           el.disabled = false;
-          el.textContent = '获取验证码';
+          el.innerHTML = original;
         }
-      }, 1000);
+      };
+      otpTimer = setInterval(tick, 1000);
+      tick();
       return;
     }
     case 'lock':
@@ -1241,10 +1250,11 @@ async function action(el) {
       return;
     case 'privacy':
       privacy = !privacy;
+      q = '';
       pref('private', privacy ? '1' : '0');
       header();
       if (page === 'home') {
-        q = '';
+        $('#query').disabled = privacy;
         $('#query').value = '';
         render();
       } else navigate(page);

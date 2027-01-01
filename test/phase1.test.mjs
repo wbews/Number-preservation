@@ -75,6 +75,7 @@ test('兼容原版新增和删除，未填写周期也可保存',async()=>{
 test('12 个分类及自定义分类，原币种和文字扩展字段可往返',async()=>{
   const {call,db}=fixture();
   assert.equal(Object.keys(categories).length,12);
+  db.set('asset_categories', JSON.stringify([...Object.keys(categories),'custom-1'].map(id=>({id}))));
   for(const category of [...Object.keys(categories),'custom-1']){
     const asset={category,name:'项目 '+category,expireDate:'2028-03-01',period:{unit:'month',count:1},
       amount:0,currency:'CNY',autoRenew:false,renewalUrl:'https://example.com/pay',customFields:{用途:'示例'},details:{region:'香港'},tags:['测试'],starred:true};

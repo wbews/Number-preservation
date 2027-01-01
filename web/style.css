@@ -1188,7 +1188,8 @@ body:has(dialog[open]) {
     position: sticky;
     right: 0;
     background: var(--bg);
-    box-shadow: -6px 0 9px var(--bg);
+    padding-left: 8px;
+    box-shadow: -8px 0 6px 1px var(--bg);
   }
   .tools {
     gap: 10px 7px;

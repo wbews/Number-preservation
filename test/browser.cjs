@@ -124,6 +124,8 @@ const launch = () =>
       }
       await size(390);
       await click('add');
+      await p.waitForSelector('#edit');
+      assert.match(await p.locator('#edit').textContent(), /留空或填写 0 表示不限次数/);
       await shot('add');
       await click('close', 'dialog');
       for (const k of ['settings', 'cost', 'vault', 'home']) {
@@ -145,8 +147,10 @@ const launch = () =>
       await click('sort');
       await click('setSort', '#menu');
       await click('privacy');
+      assert.ok(await p.isDisabled('#query'));
       assert.ok(!(await p.locator('#results').innerText()).includes('DMIT'));
       await click('privacy');
+      assert.ok(await p.isEnabled('#query'));
       await click('renew', '.card');
       await shot('renew');
       await submit('renew');
@@ -162,9 +166,16 @@ const launch = () =>
       await size(320);
       assert.ok(await p.isDisabled('.brand'));
       await show('#login');
+      await p.clock.install();
       await click('otp');
       await p.waitForSelector('[data-a=otp]:disabled');
-      const code = sent[0].text.match(/<code>([0-9]+)<\/code>/)[1];
+      await p.clock.fastForward(61000);
+      assert.ok(await p.isEnabled('[data-a=otp]'));
+      assert.equal(await p.locator('[data-a=otp] svg').count(), 1);
+      db.delete('admin_auth_cooldown');
+      await click('otp');
+      await p.waitForSelector('[data-a=otp]:disabled');
+      const code = sent.at(-1).text.match(/<code>([0-9]+)<\/code>/)[1];
       await fill('code', '000000');
       await p.click('#login .primary');
       await p.waitForSelector('#toast:has-text("剩余")');
@@ -192,6 +203,7 @@ const launch = () =>
       await p.selectOption('[name=period]', 'month:1');
       await submit('edit');
       await p.waitForSelector('dialog[open]', { state: 'hidden' });
+      assert.ok(await p.isEnabled('#query'));
       await click('renew', '.card');
       assert.equal(await p.inputValue('[name=until]'), '');
       await fill('until', '2030-05-01');
