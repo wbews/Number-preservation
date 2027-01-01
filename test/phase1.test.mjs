@@ -28,8 +28,8 @@ async function page(app=worker){
   const html=await (await app.fetch(new Request('https://test.invalid/'),{})).text();
   const nodes={};
   const ctx=vm.createContext({Uint8Array,ArrayBuffer,TextEncoder,TextDecoder,console,window:{crypto,atob,btoa},
-    document:{getElementById:id=>nodes[id]??={}}});
-  vm.runInContext(html.split('<script>')[1].split('</script>')[0],ctx);
+    document:{querySelector:id=>nodes[id]??={addEventListener(){}},addEventListener(){}},addEventListener(){},matchMedia:()=>({addEventListener(){}})});
+  vm.runInContext(html.split('<script>')[1].split('</script>')[0].replace(/start\(\);\s*$/, ''),ctx);
   return {ctx,html,nodes};
 }
 
@@ -59,7 +59,8 @@ test('旧手机卡读取不写回，局部更新不丢平台、提醒或扩展�
   assert.deepEqual(db,before);
   const patch={id:old.id,expireDate:'2029-01-02'};
   assert.equal((await call('PUT',patch)).status,200);
-  assert.deepEqual(JSON.parse(db.get('esim_list')),[{...old,...patch,category:'sim'}]);
+  const [{updatedAt,...saved}]=JSON.parse(db.get('esim_list'));
+  assert.ok(updatedAt);assert.deepEqual(saved,{...old,...patch,category:'sim'});
 });
 
 test('兼容原版新增和删除，未填写周期也可保存',async()=>{
@@ -78,11 +79,12 @@ test('12 个分类及自定义分类，原币种和文字扩展字段可往返',
     const asset={category,name:'项目 '+category,expireDate:'2028-03-01',period:{unit:'month',count:1},
       amount:0,currency:'CNY',autoRenew:false,renewalUrl:'https://example.com/pay',customFields:{用途:'示例'},details:{region:'香港'},tags:['测试'],starred:true};
     assert.equal((await call('POST',asset)).status,200);
-    const {id,...rest}=JSON.parse(db.get('esim_list')).at(-1);
+    const {id,updatedAt,...rest}=JSON.parse(db.get('esim_list')).at(-1);
     assert.deepEqual(rest,asset);
     const patch={id,amount:9.99,currency:'USD',details:{provider:'示例服务商'}};
     assert.equal((await call('PUT',patch)).status,200);
-    assert.deepEqual((await (await call()).json()).at(-1),{...asset,...patch,details:{...asset.details,...patch.details}});
+    const {updatedAt:stamp,...after}=(await (await call()).json()).at(-1);
+    assert.deepEqual(after,{...asset,...patch,details:{...asset.details,...patch.details}});
   }
   assert.deepEqual(JSON.parse(db.get('esim_list'))[0],old);
 });
@@ -100,15 +102,13 @@ test('日期、金额、周期和扩展字段错误不会覆盖原记录',async(
 test('前端脚本、五项状态与北京时间日期边界',async()=>{
   const {ctx,html,nodes}=await page();
   assert.match(html,/<title>到期提醒助手<\/title>/);
-  for(const word of ['资产管理','加密账号库','保存修改','登录管理面板','向 Telegram 机器人获取验证码'])
+  for(const word of ['资产管理','加密账号库','保存修改','请使用 Telegram 验证码登录','获取验证码'])
     assert.ok(html.includes(word));
   vm.runInContext("Date.now=()=>Date.parse('2027-01-01T16:30:00Z')",ctx);
-  ctx.renderCards(['01','02','17','18'].map(d=>({...old,notifyAdvance:'15',expireDate:'2027-01-'+d})));
-  const stats=nodes['stats-container'].innerHTML.replace(/<[^>]*>|\s/g,'');
-  assert.equal(stats,'资产总数4正常1即将到期1今日到期1已过期1');
-  assert.match(nodes['esim-container'].innerHTML,/旧手机卡/);
-  ctx.renderCards([]);
-  assert.match(nodes['esim-container'].innerHTML,/暂无资产/);
+  const cards=['01','02','17','18'].map(d=>({...old,category:'sim',notifyAdvance:'15',expireDate:'2027-01-'+d}));
+  assert.deepEqual({...ctx.tally(cards)},{all:4,safe:1,soon:1,today:1,late:1});
+  assert.match(ctx.card(cards[0]),/旧手机卡/);
+  assert.match(html,/暂无资产/);
 });
 
 test('原版账号密文经账号接口读取并在新前端解密',async()=>{
@@ -134,6 +134,9 @@ test('原有定时任务可读取旧记录，通知仅发送到模拟接收器',
   assert.equal(sent.length,1);
   assert.match(sent[0].text,/旧手机卡.*今天到期/);
   db.set('esim_list',JSON.stringify([{...JSON.parse(db.get('esim_list'))[0],remindersEnabled:false}]));
+  await worker.scheduled({},env,{});
+  assert.equal(sent.length,1);
+  db.set('esim_list',JSON.stringify([{...old,archived:true,expireDate:new Date(Date.now()+8*3600000).toISOString().slice(0,10)}]));
   await worker.scheduled({},env,{});
   assert.equal(sent.length,1);
   assert.equal(sent[0].chat_id,'offline');
