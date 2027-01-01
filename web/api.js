@@ -6,7 +6,7 @@ async function api(path, method = 'GET', body) {
     headers: { Authorization: session() || '', 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
-  if (res.status === 401) {
+  if (res.status === 401 && !path.startsWith('auth/')) {
     localStorage.removeItem('esim_auth_token');
     location.reload();
     throw Error('登录已过期');

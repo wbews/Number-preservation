@@ -119,6 +119,7 @@ function confirmBox(title, body, action, id, ok = '确认', danger = false) {
   );
 }
 function openMenu(anchor, content) {
+  $('#toast').hidden = true;
   menu.innerHTML = content;
   menu.hidden = false;
   const box = anchor.getBoundingClientRect();
@@ -136,6 +137,7 @@ function applyTheme() {
 }
 const themeNames = { auto: '跟随系统', light: '浅色', dark: '深色' };
 function header() {
+  $('.brand').disabled = false;
   applyTheme();
   $('nav').innerHTML = [
     ['home', '资产管理', 'LayoutGrid'],
@@ -578,9 +580,23 @@ function editForm(a = {}, duplicate = false) {
   };
   f.period.onchange = toggle;
   toggle();
+  const drafts = new Map();
+  let previous;
   const changed = () => {
+    if (previous)
+      drafts.set(
+        previous,
+        Array.from(form.querySelectorAll('#special input,#extra input'), (el) => [el.name, el.value])
+      );
     const c = f.category.value,
       sim = c === 'sim';
+    f.name.placeholder =
+      {
+        sim: '例如：英国手机卡',
+        vps: '例如：香港服务器',
+        domain: '例如：example.com',
+        website: '例如：个人博客',
+      }[c] || '请输入资产名称';
     const more = Object.hasOwn(fields, c) ? fields[c] : [];
     const field = (k) =>
       input(
@@ -610,6 +626,8 @@ function editForm(a = {}, duplicate = false) {
               .join('')
           )
         : '';
+    previous = c;
+    for (const [name, value] of drafts.get(c) || []) f.namedItem(name).value = value;
     $('#remarkTitle').textContent = sim ? '备注 / 保号要求' : '备注';
     f.period.parentNode.firstChild.textContent = translate[c] || '续费周期';
     f.expireDate.parentNode.firstChild.textContent =
@@ -855,7 +873,7 @@ function renewal(a) {
     <div><h3>${esc(a.name)}</h3><small>原到期日期　${esc(a.expireDate)}</small></div>
     ${input(sim ? '保号日期' : '续期日期', 'date', today, 'date', 'required max="' + today + '"')}
     ${input('新到期日期', 'until', suggestedDate(a, today), 'date', 'required')}
-    <small>${hint}</small>
+    <small id="renewHint">${hint}</small>
     <div class="pair">${input(
       '实付金额',
       'amount',
@@ -875,9 +893,17 @@ function renewal(a) {
     'compact'
   );
   const f = $('#renew').elements;
-  f.date.onchange = () => {
-    if (period(a)) f.until.value = suggestedDate(a, f.date.value);
+  const suggest = () => {
+    if (!period(a)) return;
+    const proposed = suggestedDate(a, f.date.value);
+    const invalid = proposed <= a.expireDate;
+    f.until.value = invalid ? '' : proposed;
+    $('#renewHint').textContent = invalid
+      ? '按当前周期计算无法延长有效期，请填写实际的新到期日期。'
+      : hint;
   };
+  f.date.onchange = suggest;
+  suggest();
 }
 function settings() {
   root.innerHTML = `<div class="title row"><h1>系统设置</h1></div><div class="panel settings"><h2>显示偏好</h2><div class="pair">${select(
@@ -1050,6 +1076,7 @@ async function readVault(key) {
   vault();
 }
 function login() {
+  $('.brand').disabled = true;
   $('nav').innerHTML = '';
   $('.actions').innerHTML = '';
   root.innerHTML = `<form class="panel small" id="login"><h2>到期提醒助手</h2><p>请使用 Telegram 验证码登录。</p>${input(
@@ -1139,6 +1166,7 @@ async function action(el) {
   const { a: k, id } = el.dataset,
     a = rows.find((x) => x.id === id),
     acc = accounts.find((x) => x.id === id);
+  if (!session() && k !== 'otp') return;
   const next = cats.slice(),
     i = next.findIndex((x) => x.id === id);
   switch (k) {
@@ -1163,8 +1191,12 @@ async function action(el) {
       return navigate(k);
     case 'logout':
       lockVault();
-      localStorage.removeItem('esim_auth_token');
-      location.reload();
+      try {
+        await api('auth/logout', 'POST');
+      } finally {
+        localStorage.removeItem('esim_auth_token');
+        location.reload();
+      }
       return;
     case 'otp': {
       await api('auth/send', 'POST');

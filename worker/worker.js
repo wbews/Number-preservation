@@ -102,6 +102,12 @@ export default {
       }
     }
 
+    if (path === '/api/auth/logout' && request.method === 'POST') {
+      const token = request.headers.get('Authorization');
+      if (token) await env.ESIM_DB.delete('session_token_' + token);
+      return Response.json({success:true},{headers:corsHeaders});
+    }
+
     // ================= eSIM 路由 =================
     if (path === '/api/restore') return restoreBackup(request,env.ESIM_DB);
     if (path === "/api/categories") {

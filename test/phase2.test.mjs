@@ -117,7 +117,7 @@ test('离线预览续期、历史、隐私模式及月末闰年计算', async ()
     '2030-03-02'
   );
   assert.equal(run("suggestedDate({},'2030-02-02')"), '');
-  nodes['#renew'] = { elements: { date: {}, until: {} } };
+  nodes['#renew'] = { elements: { date: { value: run('dateAt()') }, until: {} } };
   await click('renew', 'demo-0');
   assert.match(nodes['#modal'].innerHTML, /实付金额/);
   await run(

@@ -407,6 +407,7 @@ main {
 }
 #search {
   display: flex;
+  flex-direction: row;
   align-items: center;
   gap: 9px;
   width: clamp(270px, 29vw, 410px);
@@ -415,6 +416,7 @@ main {
   margin-right: auto;
 }
 #query {
+  height: 100%;
   border: none;
   background: none;
   box-shadow: none;
@@ -583,12 +585,6 @@ textarea::placeholder {
   height: 50px;
   gap: 11px;
   font-size: 13px;
-}
-.foot > button:first-child {
-  margin-left: -5px;
-}
-.foot > button:last-child {
-  margin-right: -5px;
 }
 .foot .link {
   padding-left: 12px;
@@ -917,6 +913,7 @@ a {
   background: var(--tint);
 }
 #toast {
+  pointer-events: none;
   position: fixed;
   bottom: 86px;
   left: 50%;
@@ -1032,6 +1029,9 @@ body:has(dialog[open]) {
     margin: 0 3px;
     padding: 4px 7px;
     font-size: 11px;
+  }
+  nav:empty {
+    display: none;
   }
   nav {
     position: fixed;
@@ -1386,5 +1386,34 @@ body:has(dialog[open]) {
   }
   .ledger .row {
     flex-wrap: wrap;
+  }
+}
+
+.brand:disabled {
+  opacity: 1;
+  cursor: default;
+}
+.chip {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#menu {
+  max-width: calc(100vw - 20px);
+}
+#menu button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+@media (max-width: 820px) {
+  .metric.blue {
+    --tone: var(--brand);
+  }
+  [data-theme='dark'] .metric.teal {
+    --tone: #41dabb;
+  }
+  [data-theme='dark'] .metric.red {
+    --tone: #d1a9c6;
   }
 }
