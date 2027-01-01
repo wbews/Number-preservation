@@ -12,8 +12,17 @@ const html = read('layout.html')
       'const labels=' + JSON.stringify(categories) + ', icons=' + read('icons.json').trim() + ';',
       read('vault.js'),
       read('prefixes.js'),
-      fs.readFileSync('worker/reminders.js','utf8').replace(/^export /gm,''),
+      fs.readFileSync('worker/reminders.js', 'utf8').replace(/^export /gm, ''),
+      fs.readFileSync('worker/assets.js', 'utf8').replace(/^export /gm, ''),
+      fs
+        .readFileSync('worker/backup.js', 'utf8')
+        .split('export async function restoreBackup')[0]
+        .replace(/^import .*$/gm, '')
+        .replace(/^export /gm, ''),
       read('model.js'),
+      read('finance.js'),
+      read('backup.js'),
+      read('excel.js'),
       preview ? read('demo.js') : read('api.js'),
       read('app.js'),
     ].join('\n')

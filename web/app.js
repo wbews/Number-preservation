@@ -160,7 +160,8 @@ function header() {
 }
 function navigate(where) {
   dismissDialog();
-  if (where !== 'vault') {
+  if (where !== 'vault' || privacy) {
+    clearTimeout(lockTimer);
     vaultKey = null;
     accounts = [];
   }
@@ -879,17 +880,27 @@ function renewal(a) {
   };
 }
 function settings() {
-  root.innerHTML = `<div class="title row"><h1>系统设置</h1></div><div class="panel"><h2>显示偏好</h2><div class="pair">${select(
+  root.innerHTML = `<div class="title row"><h1>系统设置</h1></div><div class="panel settings"><h2>显示偏好</h2><div class="pair">${select(
     '页面主题',
     'theme',
     themeNames,
     theme
-  )}${select(
-    '默认货币',
-    'currency',
-    toMap(moneyCodes),
-    defaultCurrency
-  )}</div><h2>资产分类</h2><div class="rows">${cats
+  )}${select('默认货币', 'currency', toMap(moneyCodes), defaultCurrency)}</div>
+ <h2>数据备份</h2>
+ <div class="row backupActions">${
+   btn('backup', '导出加密备份', '', 'primary') +
+   btn('restoreFile', '恢复备份', '', 'outline') +
+   btn('excel', '导出 Excel', '', 'outline')
+ }</div>
+ <small>加密备份用于完整恢复。Excel 仅供查看，含资产清单和续费历史，不含账号库，文件未加密。</small>
+ <details><summary>提醒设置 ${ico(
+   'ChevronDown',
+   16
+ )}</summary><p>每天北京时间 10 点检查，默认提前 15、7、3、1 天、到期当天和过期后每 7 天提醒一次。可在编辑资产时单独调整。</p></details>
+ <details id="categorySettings"><summary>资产分类 ${ico(
+   'ChevronDown',
+   16
+ )}</summary><div class="rows">${cats
     .map(
       (c, i) =>
         `<div class="row">${tile({ category: c.id })}<span class="grow">${esc(c.name)} ${
@@ -902,7 +913,7 @@ function settings() {
           (!glyphs[c.id] ? btn('deleteCat', '', 'Trash2', 'round', c.id, '删除分类') : '')
         }</div>`
     )
-    .join('')}</div>${btn('editCat', '添加分类', 'Plus', 'outline')}</div>`;
+    .join('')}</div>${btn('editCat', '添加分类', 'Plus', 'outline')}</details></div>`;
   $('[name=theme]').onchange = (e) => {
     theme = e.target.value;
     pref('theme', theme);
@@ -942,27 +953,25 @@ async function saveCats(next) {
   cats = next;
   dismissDialog();
   settings();
+  $('#categorySettings').open = true;
 }
-function cost() {
-  const m = {};
-  for (const a of rows)
-    if (
-      !a.archived &&
-      a.amount != null &&
-      a.expireDate >= dateAt() &&
-      a.expireDate.slice(0, 7) === dateAt().slice(0, 7)
-    )
-      m[a.currency] = (m[a.currency] || 0) + a.amount;
-  root.innerHTML =
-    '<div class="row title"><h1>费用统计</h1></div><div class="panel"><h2>本月待续费</h2>' +
-    (privacy
-      ? '••••'
-      : Object.entries(m)
-          .map(([currency, amount]) => '<h3>' + esc(money({ amount, currency })) + '</h3>')
-          .join('') || '<p>本月暂无待续费金额</p>') +
-    '<p>按原币种分别显示。</p></div>';
+let lockTimer;
+function lockVault() {
+  clearTimeout(lockTimer);
+  vaultKey = null;
+  accounts = [];
+  if (page === 'vault') {
+    dismissDialog();
+    vault();
+  }
 }
-
+function scheduleLock() {
+  clearTimeout(lockTimer);
+  if (vaultKey) lockTimer = setTimeout(lockVault, 5 * 60 * 1000);
+}
+for (const event of ['pointerdown', 'keydown', 'input', 'wheel'])
+  document.addEventListener(event, scheduleLock);
+addEventListener('pagehide', lockVault);
 function vault() {
   root.innerHTML =
     `<div class="row title"><h1>加密账号库</h1>${
@@ -971,26 +980,30 @@ function vault() {
         : ''
     }</div>` +
     (vaultKey
-      ? `<div class="panel rows">${
+      ? `<div class="panel"><small>5 分钟无操作或切换栏目后自动锁定。</small><input id="accountQuery" placeholder="搜索地区、账号或备注" aria-label="搜索账号"><div class="rows accountRows">${
           accounts
+            .slice()
+            .sort((a, b) => (a.region || '').localeCompare(b.region || '', 'zh-CN'))
             .map(
               (a) =>
                 `<div class="row"><span class="grow">${
-                  privacy ? '••••' : esc(a.region + ' · ' + a.account)
+                  privacy
+                    ? '••••'
+                    : esc(a.region + ' · ' + a.account) + '<small>' + esc(a.remark) + '</small>'
                 }</span>${
                   privacy
                     ? ''
                     : btn('copyAccount', '', 'Copy', 'round', a.id, '复制账号') +
-                      btn('copyPassword', '复制密码', '', 'link', a.id) +
+                      (a.password ? btn('copyPassword', '复制密码', '', 'link', a.id) : '') +
                       btn('account', '', 'Pencil', 'round', a.id, '编辑') +
                       btn('askAccountDelete', '', 'Trash2', 'round', a.id, '删除')
                 }</div>`
             )
             .join('') || '暂无账号'
-        }</div>`
+        }</div></div>`
       : `<form id="unlock" class="panel small">${ico('LockKeyhole', 32)}<h2>解锁账号库</h2><p>${
           demo
-            ? '仅供演示，请勿填写真实密码。'
+            ? '仅供演示，请勿填写真实密码。首次使用可输入测试主密码。'
             : '密码在本机加密，账号、地区和备注未加密。请妥善保管主密码，遗忘后无法恢复。'
         }</p>${input(
           '主密码',
@@ -999,31 +1012,40 @@ function vault() {
           'password',
           'required autocomplete="off" placeholder="输入或设置主密码"'
         )}<button class="primary">解锁账号库</button></form>`);
+  if (vaultKey)
+    $('#accountQuery').oninput = (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      for (const line of document.querySelectorAll('.accountRows .row'))
+        line.hidden = !line.querySelector('span').textContent.toLowerCase().includes(q);
+    };
 }
 async function accountEdit(a = {}) {
   const password = await decryptString(a.password, vaultKey);
+  if (!vaultKey) return;
   pop(
     a.id ? '编辑账号' : '添加账号',
     `<form id="account" data-id="${esc(a.id)}">${
       input('地区', 'region', a.region, 'text', 'required') +
       input('账号', 'account', a.account, 'text', 'required') +
-      input('密码', 'password', password, 'password', 'autocomplete="new-password"') +
+      input('密码', 'password', '', 'password', 'autocomplete="new-password"') +
       check('显示密码', 'show', false) +
       input('备注', 'remark', a.remark)
     }</form>`,
     submit('保存', 'account'),
     'compact'
   );
+  $('#account [name=password]').value = password;
   $('#account [name=show]').onchange = (e) =>
     ($('#account [name=password]').type = e.target.checked ? 'text' : 'password');
 }
 async function readVault(key) {
   const data = await api('accounts');
   const sample = data.find((a) => a.password?.startsWith('AES-GCM:'));
-  if (sample && (await decryptString(sample.password, key)).startsWith('🔒解密失败'))
-    throw Error('主密码错误或记录无法解密');
+  if (sample) await decryptString(sample.password, key);
+  if (page !== 'vault' || !key) return;
   accounts = data;
   vaultKey = key;
+  scheduleLock();
   dismissDialog();
   vault();
 }
@@ -1087,9 +1109,18 @@ async function submitForm(form) {
       localStorage.setItem('esim_auth_token', r.token);
       return start();
     }
+    case 'backup':
+      if (d.secret !== d.repeat) throw Error('两次输入的备份密码不一致');
+      await saveBackup(d.secret, '到期提醒备份');
+      dismissDialog();
+      return;
+    case 'restore':
+      return importBackup(d.backupFile, d.secret);
     case 'unlock':
+      if (privacy) throw Error('请先关闭隐私模式');
       return readVault(await deriveCryptoKey(d.password));
     case 'account':
+      if (!d.account.trim() || !d.region.trim()) throw Error('请填写账号和地区');
       await api('accounts', id ? 'PUT' : 'POST', {
         id,
         account: d.account,
@@ -1111,6 +1142,18 @@ async function action(el) {
   const next = cats.slice(),
     i = next.findIndex((x) => x.id === id);
   switch (k) {
+    case 'bills':
+      return cost(id);
+    case 'backup':
+      return backupForm(false);
+    case 'restoreFile':
+      return backupForm(true);
+    case 'excel':
+      if (privacy) throw Error('请先关闭隐私模式');
+      return downloadFile(
+        '资产与续费-' + dateAt() + '.xlsx',
+        excelWorkbook(rows, new Map(cats.map((c) => [c.id, c.name])))
+      );
     case 'home':
       reset();
       return navigate('home');
@@ -1119,6 +1162,7 @@ async function action(el) {
     case 'cost':
       return navigate(k);
     case 'logout':
+      lockVault();
       localStorage.removeItem('esim_auth_token');
       location.reload();
       return;
@@ -1138,9 +1182,7 @@ async function action(el) {
       return;
     }
     case 'lock':
-      vaultKey = null;
-      accounts = [];
-      return vault();
+      return lockVault();
     case 'account':
       return accountEdit(acc);
     case 'copyAccount':

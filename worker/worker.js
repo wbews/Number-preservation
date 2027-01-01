@@ -1,3 +1,4 @@
+import { restoreBackup, validAccount } from './backup.js';
 import {sendDue} from './send.js';
 import {applyRenewal,beijingDay} from './reminders.js';
 import { asAsset, updateAsset, validCategories } from './assets.js';
@@ -102,6 +103,7 @@ export default {
     }
 
     // ================= eSIM 路由 =================
+    if (path === '/api/restore') return restoreBackup(request,env.ESIM_DB);
     if (path === "/api/categories") {
       const token = request.headers.get('Authorization');
       if (!token || !(await env.ESIM_DB.get('session_token_' + token))) {
@@ -207,7 +209,7 @@ export default {
       if (request.method === "POST") {
         try {
           const newAcc = await request.json();
-          if (!newAcc.region || !newAcc.account) return new Response(JSON.stringify({ success: false, message: "参数错误" }), { status: 400, headers: corsHeaders });
+          if (!validAccount(newAcc)) return Response.json({success:false,message:'请检查账号、地区和密码格式'}, {status:400,headers:corsHeaders});
           newAcc.id = 'acc_' + Date.now().toString(); 
           accounts.push(newAcc);
           await env.ESIM_DB.put("account_list", JSON.stringify(accounts)); 
@@ -218,6 +220,9 @@ export default {
       if (request.method === "PUT") {
         try {
           const { id, region, account, password, remark } = await request.json();
+          if (!validAccount({region,account,password,remark},true)) {
+            return Response.json({success:false,message:'请检查账号、地区和密码格式'}, {status:400,headers:corsHeaders});
+          }
           let found = false;
           accounts = accounts.map(acc => {
             if (acc.id === id) { 

@@ -58,6 +58,18 @@ function samples() {
               note: '月付',
             },
           ]
+        : [3, 4].includes(i)
+        ? [
+            {
+              id: 'demo-paid-' + i,
+              date: dateAt(),
+              previous: dateAt(),
+              until: dateAt(n),
+              amount,
+              currency,
+              note: '示例续费',
+            },
+          ]
         : [],
     starred: i === 0,
     autoRenew: [3, 4].includes(i),
@@ -67,6 +79,13 @@ function samples() {
 }
 const mock = { esims: samples(), accounts: [], categories: defaults };
 async function api(path, method = 'GET', body) {
+  if (path === 'restore' && method === 'PUT') {
+    const data = structuredClone(validateBackup(body));
+    mock.esims = data.assets;
+    mock.categories = data.categories;
+    mock.accounts = data.accounts;
+    return { success: true };
+  }
   if (!(path in mock)) throw Error('离线预览不会发送消息');
   if (method === 'GET') return structuredClone(mock[path]);
   if (path === 'categories') {

@@ -1323,3 +1323,68 @@ body:has(dialog[open]) {
 #renew h3 {
   overflow-wrap: anywhere;
 }
+.billGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.bill {
+  background: var(--paper);
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  justify-content: start;
+  color: var(--dim);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.bill b {
+  font-size: 18px;
+  color: var(--ink);
+  max-width: 100%;
+}
+.bill[aria-pressed='true'] {
+  border-color: var(--brand);
+  color: var(--brand);
+  background: var(--tint);
+}
+.ledger,
+.settings {
+  max-width: none;
+}
+.ledger small,
+.accountRows small {
+  display: block;
+}
+.backupActions,
+.accountRows .row {
+  flex-wrap: wrap;
+}
+.accountRows span {
+  min-width: 120px;
+}
+.settings details {
+  margin-top: 8px;
+}
+.settings summary {
+  font-size: 17px;
+}
+@media (max-width: 820px) {
+  .billGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .bill {
+    padding: 12px;
+  }
+  .bill b {
+    font-size: 15px;
+  }
+  .ledger .row {
+    flex-wrap: wrap;
+  }
+}

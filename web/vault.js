@@ -72,7 +72,6 @@ async function decryptString(encryptedText, key) {
     const plainBuffer = await window.crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv }, key, cipher);
     return new TextDecoder().decode(plainBuffer);
   } catch (e) {
-    console.error('解密失败', e);
-    return '🔒解密失败(主密码错误)';
+    throw Error('主密码错误或记录无法解密');
   }
 }
