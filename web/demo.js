@@ -45,6 +45,20 @@ function samples() {
           remark: '完成保号后更新日期。',
         }
       : {}),
+    renewals:
+      i === 0
+        ? [
+            {
+              id: 'sample',
+              date: dateAt(-31),
+              previous: dateAt(-30),
+              until: dateAt(),
+              amount: 9.99,
+              currency: 'USD',
+              note: '月付',
+            },
+          ]
+        : [],
     starred: i === 0,
     autoRenew: [3, 4].includes(i),
     tags: i === 0 ? ['主力'] : [],
@@ -71,6 +85,7 @@ async function api(path, method = 'GET', body) {
     list.splice(idx, 1);
     return {};
   }
+  if (body.renewal) body = applyRenewal(list[idx], body.renewal, dateAt(), crypto.randomUUID());
   list[idx] = { ...list[idx], ...body, updatedAt: Date.now() };
   return { record: list[idx] };
 }

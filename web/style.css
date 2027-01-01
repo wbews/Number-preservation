@@ -1301,3 +1301,25 @@ body:has(dialog[open]) {
     display: none;
   }
 }
+.record {
+  margin-top: 18px;
+}
+.record pre,
+.entry {
+  overflow-wrap: anywhere;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--soft);
+  margin-top: 10px;
+}
+.record pre {
+  white-space: pre-wrap;
+  font: inherit;
+}
+.entry small {
+  display: block;
+  margin: 6px 0;
+}
+#renew h3 {
+  overflow-wrap: anywhere;
+}

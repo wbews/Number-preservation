@@ -357,16 +357,7 @@ function card(a) {
     s = sub(a);
   const second =
     a.amount != null ? '续费金额' : period(a) ? translate[a.category] || '续费周期' : '下次提醒';
-  const next = a.archived
-    ? '已归档'
-    : a.remindersEnabled === false
-    ? '已暂停'
-    : days(a) <= Number(a.notifyAdvance === '' || a.notifyAdvance == null ? 15 : a.notifyAdvance)
-    ? '提醒期内'
-    : nextDate(a.expireDate, {
-        unit: 'day',
-        count: -Number(a.notifyAdvance === '' || a.notifyAdvance == null ? 15 : a.notifyAdvance),
-      });
+  const next = a.archived ? '已归档' : a.remindersEnabled === false ? '已暂停' : nextReminder(a);
   return `<article class="card" data-id="${id}">
  <div class="row"><span class="kind ${c.tone}">${ico(c.icon, 17)}${esc(c.name)}</span>${
     a.remindersEnabled === false ? ico('BellOff', 15) : ''
@@ -387,7 +378,7 @@ function card(a) {
   }<div class="grow"></div>${btn('detail', '查看详情', '', 'plain', id)}${
     archive
       ? btn('restore', '恢复', 'RotateCcw', 'link', id)
-      : btn('renew', period(a) ? '一键续期' : '更新日期', 'RefreshCw', 'link', id)
+      : btn('renew', period(a) ? '一键续期' : '手动续期', 'RefreshCw', 'link', id)
   }${btn('more', '', 'Ellipsis', 'mini', id, '更多操作')}</div></article>`;
 }
 function table(list) {
@@ -407,7 +398,7 @@ function table(list) {
           a.expireDate
         )}</span>${badge(a)}<span class="fee">${esc(fee(a))}</span><div class="row ops">${star(a)}${btn(
           archive ? 'restore' : 'renew',
-          archive ? '恢复' : period(a) ? '续期' : '更新',
+          archive ? '恢复' : '续期',
           '',
           'link',
           a.id
@@ -540,7 +531,8 @@ function editForm(a = {}, duplicate = false) {
  )}
  ${groups(
    'Telegram 提醒设置',
-   check('启用提醒', 'remindersEnabled', a.remindersEnabled !== false) +
+   '<small class="wide">默认提前 15、7、3、1 天和到期当天提醒，过期后每 7 天一次。填写下方任一数字后，到期前按自定义间隔提醒，次数上限仅限到期前。</small>' +
+     check('启用提醒', 'remindersEnabled', a.remindersEnabled !== false) +
      input(
        '提前提醒（天）',
        'notifyAdvance',
@@ -758,7 +750,8 @@ function detail(a) {
         ['资产分类', category(a.category).name],
         [dateLabel(a), a.expireDate],
         ['提醒状态', a.archived ? '已归档' : a.remindersEnabled === false ? '已暂停' : '已开启'],
-        ['提前提醒', (a.notifyAdvance === '' || a.notifyAdvance == null ? 15 : a.notifyAdvance) + ' 天'],
+        ['到期前提醒', ruleDescription(a)],
+        ['下次提醒', nextReminder(a)],
       ]) +
       (privacy
         ? '<p>隐私模式已开启，敏感信息已隐藏。</p>'
@@ -780,30 +773,110 @@ function detail(a) {
           ]) +
           '<div class="row">' +
           links(a) +
-          '</div>'),
+          '</div>' +
+          renewalHistory(a) +
+          previewMessage(a)),
     (privacy ? '' : btn('edit', '编辑', 'Pencil', 'outline', a.id)) +
       (a.archived
         ? btn('restore', '恢复', '', 'primary', a.id)
-        : btn('renew', period(a) ? '一键续期' : '更新日期', 'RefreshCw', 'primary', a.id)),
+        : btn('renew', period(a) ? '一键续期' : '手动续期', 'RefreshCw', 'primary', a.id)),
     'drawer'
   );
 }
+function ruleDescription(a) {
+  if ([a.notifyAdvance, a.notifyInterval, a.notifyCount].every((v) => v == null || v === ''))
+    return '提前 15、7、3、1 天';
+  const n = a.notifyAdvance == null || a.notifyAdvance === '' ? 15 : Number(a.notifyAdvance);
+  if (!n) return '仅到期当天及过期后';
+  return (
+    '提前 ' +
+    n +
+    ' 天，每 ' +
+    (Number(a.notifyInterval) || 1) +
+    ' 天一次' +
+    (Number(a.notifyCount) ? '，最多 ' + a.notifyCount + ' 次' : '')
+  );
+}
+function previewMessage(a) {
+  if (!demo || a.archived || a.remindersEnabled === false) return '';
+  const text = reminderText(a, category(a.category).name, days(a));
+  return (
+    '<details class="record"><summary>Telegram 消息预览' +
+    ico('ChevronDown', 16) +
+    '</summary><small>按今天的剩余天数演示，不会发送。</small><pre>' +
+    esc(text) +
+    '</pre></details>'
+  );
+}
+function renewalHistory(a) {
+  if (!a.renewals?.length) return '<p>暂无续费历史</p>';
+  return (
+    '<details class="record"><summary>续费历史（' +
+    a.renewals.length +
+    '）' +
+    ico('ChevronDown', 16) +
+    '</summary>' +
+    a.renewals
+      .map(
+        (r) =>
+          '<div class="entry"><div class="row"><b class="grow">' +
+          esc(r.date) +
+          '</b>' +
+          esc(r.amount == null ? '未填金额' : money(r)) +
+          '</div><small>' +
+          esc(r.previous) +
+          ' → ' +
+          esc(r.until) +
+          '</small>' +
+          (r.note ? '<div>' + esc(r.note) + '</div>' : '') +
+          '</div>'
+      )
+      .join('') +
+    '</details>'
+  );
+}
+function suggestedDate(a, date) {
+  if (!period(a) || !date) return '';
+  return nextDate(a.category === 'sim' || date > a.expireDate ? date : a.expireDate, period(a));
+}
 function renewal(a) {
-  const proposed = nextDate(a.category === 'sim' ? dateAt() : a.expireDate, period(a));
+  if (privacy) return notify('请先关闭隐私模式');
+  const today = dateAt(),
+    sim = a.category === 'sim';
+  const hint = !period(a)
+    ? '请手动填写新到期日期。'
+    : sim
+    ? '按保号日期和保号周期计算，可修改。'
+    : '从原到期日顺延，已过期则从续期日计算，可修改。';
   pop(
-    '更新到期日',
-    `<form id="renew" data-id="${esc(a.id)}"><h3>${esc(visibleName(a))}</h3><p>原到期日　${esc(
-      a.expireDate
-    )}</p>${input(
-      '新到期日',
-      'expireDate',
-      proposed,
-      'date',
-      'required'
-    )}<p>仅更新记录，不会自动付款。请核对实际到期日。</p></form>`,
-    submit('确认更新', 'renew'),
+    sim ? '记录保号' : '记录续期',
+    `<form id="renew" data-id="${esc(a.id)}" data-previous="${esc(a.expireDate)}">
+    <div><h3>${esc(a.name)}</h3><small>原到期日期　${esc(a.expireDate)}</small></div>
+    ${input(sim ? '保号日期' : '续期日期', 'date', today, 'date', 'required max="' + today + '"')}
+    ${input('新到期日期', 'until', suggestedDate(a, today), 'date', 'required')}
+    <small>${hint}</small>
+    <div class="pair">${input(
+      '实付金额',
+      'amount',
+      a.amount ?? '',
+      'number',
+      'min="0" step="any" placeholder="选填"'
+    )}${input(
+      '货币单位',
+      'currency',
+      a.currency || defaultCurrency,
+      'text',
+      'pattern="[a-zA-Z]{3,10}" maxlength="10"'
+    )}</div>
+    ${input('备注', 'note', '', 'text', 'maxlength="300" placeholder="选填"')}
+    <small>仅保存记录，不会自动付款。未填金额不计入费用。</small></form>`,
+    submit('确认保存', 'renew'),
     'compact'
   );
+  const f = $('#renew').elements;
+  f.date.onchange = () => {
+    if (period(a)) f.until.value = suggestedDate(a, f.date.value);
+  };
 }
 function settings() {
   root.innerHTML = `<div class="title row"><h1>系统设置</h1></div><div class="panel"><h2>显示偏好</h2><div class="pair">${select(
@@ -977,8 +1050,20 @@ async function submitForm(form) {
     case 'edit':
       return saveAsset(form, d);
     case 'renew':
-      await persist({ expireDate: d.expireDate }, id);
-      notify('到期日期已更新');
+      await persist(
+        {
+          renewal: {
+            previous: form.dataset.previous,
+            date: d.date,
+            until: d.until,
+            amount: d.amount === '' ? null : Number(d.amount),
+            currency: d.currency.trim().toUpperCase(),
+            note: d.note,
+          },
+        },
+        id
+      );
+      notify('已更新到期日期并保存续费历史');
       break;
     case 'filters':
       if (d.from && d.to && d.from > d.to) throw Error('起始日期不能晚于截止日期');
@@ -1197,7 +1282,7 @@ async function action(el) {
     case 'askDelete':
       return confirmBox(
         '删除资产',
-        '确定删除「' + visibleName(a) + '」吗？删除后无法恢复。',
+        '确定删除「' + visibleName(a) + '」吗？续费历史也会一并删除，无法恢复。',
         'delete',
         id,
         '确认删除',

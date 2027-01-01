@@ -12,6 +12,7 @@ const html = read('layout.html')
       'const labels=' + JSON.stringify(categories) + ', icons=' + read('icons.json').trim() + ';',
       read('vault.js'),
       read('prefixes.js'),
+      fs.readFileSync('worker/reminders.js','utf8').replace(/^export /gm,''),
       read('model.js'),
       preview ? read('demo.js') : read('api.js'),
       read('app.js'),

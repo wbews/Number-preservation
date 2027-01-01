@@ -1,3 +1,5 @@
+import {sendDue} from './send.js';
+import {applyRenewal,beijingDay} from './reminders.js';
 import { asAsset, updateAsset, validCategories } from './assets.js';
 import { HTML_CONTENT } from './shell.js';
 
@@ -156,7 +158,14 @@ export default {
           const changes = await request.json();
           const index = esims.findIndex(sim => sim.id === changes.id);
           if (index < 0) return Response.json({ success: false, message: "未找到记录" }, { status: 404, headers: corsHeaders });
-          const updated = updateAsset(esims[index], changes);
+          let updated;
+          if (Object.hasOwn(changes,'renewal')) {
+            try {
+              updated=applyRenewal(asAsset(esims[index]),changes.renewal||{},beijingDay(),crypto.randomUUID());
+            } catch (error) {
+              return Response.json({success:false,message:error.message},{status:400,headers:corsHeaders});
+            }
+          } else updated = updateAsset(esims[index], changes);
           if (!updated) return Response.json({ success: false, message: "参数错误" }, { status: 400, headers: corsHeaders });
           updated.updatedAt = Date.now();
           esims[index] = updated;
@@ -240,77 +249,5 @@ export default {
     return new Response("404 Not Found", { status: 404 });
   },
 
-  async scheduled(event, env, ctx) {
-    let tgToken = env.TG_BOT_TOKEN;
-    let tgChat = env.TG_CHAT_ID;
-    try {
-      if (!tgToken) tgToken = await env.ESIM_DB.get("TG_BOT_TOKEN");
-      if (!tgChat) tgChat = await env.ESIM_DB.get("TG_CHAT_ID");
-    } catch (e) {}
-
-    const esims = await env.ESIM_DB.get("esim_list", { type: "json" });
-    if (!esims || esims.length === 0) return; 
-
-    const today = new Date();
-    const offset = 8; 
-    const localToday = new Date(today.getTime() + offset * 3600 * 1000);
-    localToday.setUTCHours(0, 0, 0, 0);
-
-    let messages = [];
-
-    esims.forEach(sim => {
-      if (sim.archived || sim.remindersEnabled === false) return;
-      const expDate = new Date(sim.expireDate);
-      expDate.setUTCHours(0, 0, 0, 0); 
-      
-      const diffTime = expDate - localToday;
-      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-      
-      const cycleText = sim.cycle ? `${sim.cycle}天` : '未设置';
-      const remarkText = sim.remark ? `\n📝 备注: ${sim.remark}` : ''; 
-      const platformsText = sim.platforms ? `\n🌐 平台: ${sim.platforms}` : ''; 
-
-      // 动态解析自定义提醒规则，采用极其高效的数学推演判定算法（无需在数据库读写记录次数的脏状态）
-      const advance = sim.notifyAdvance !== undefined && sim.notifyAdvance !== "" ? parseInt(sim.notifyAdvance) : 15;
-      const interval = sim.notifyInterval !== undefined && sim.notifyInterval !== "" ? parseInt(sim.notifyInterval) : 1;
-      const maxCount = sim.notifyCount !== undefined && sim.notifyCount !== "" ? parseInt(sim.notifyCount) : 0;
-
-      if (diffDays <= advance && diffDays > 0) {
-        const passedDays = advance - diffDays;
-        
-        // 当过去的天数正好是间隔的倍数时，触发当次校验
-        if (passedDays % interval === 0) {
-            let shouldNotify = false;
-            let currentCount = Math.floor(passedDays / interval) + 1;
-            
-            // 校验是否超出了允许的最大提醒次数
-            if (maxCount === 0 || currentCount <= maxCount) {
-                shouldNotify = true;
-            }
-
-            if (shouldNotify) {
-                let notifyProgress = maxCount > 0 ? ` (第 ${currentCount}/${maxCount} 次)` : '';
-                messages.push(`⚠️ 【到期提醒助手 · 到期提醒】${notifyProgress}\n📌 资产名称: ${sim.name}\n${sim.number ? '📞 号码: ' + sim.number + '\n' : ''}🔄 周期: ${cycleText}\n📅 到期: ${sim.expireDate}${remarkText}${platformsText}\n⏳ 剩余: ${diffDays} 天！\n👉 请尽快处理续期！`);
-            }
-        }
-      } else if (diffDays === 0) {
-        messages.push(`🚨 【到期提醒助手 · 今日到期】\n📌 资产名称: ${sim.name} 今天到期！${remarkText}${platformsText}`);
-      } else if (diffDays < 0 && Math.abs(diffDays) % 7 === 0) {
-        messages.push(`❌ 【到期提醒助手 · 已过期】\n📌 资产名称: ${sim.name} 已过期 ${Math.abs(diffDays)} 天。${remarkText}${platformsText}`);
-      }
-    });
-
-    if (messages.length > 0 && tgToken && tgChat) {
-      const text = messages.join("\n\n---\n\n");
-      const tgUrl = `https://api.telegram.org/bot${tgToken}/sendMessage`;
-      await fetch(tgUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ 
-          chat_id: tgChat, 
-          text: text
-        })
-      });
-    }
-  }
+  scheduled: sendDue,
 };

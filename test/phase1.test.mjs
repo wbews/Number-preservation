@@ -132,7 +132,7 @@ test('原有定时任务可读取旧记录，通知仅发送到模拟接收器',
   t.mock.method(globalThis,'fetch',async(_,opts)=>{sent.push(JSON.parse(opts.body));return Response.json({ok:true})});
   await worker.scheduled({},env,{});
   assert.equal(sent.length,1);
-  assert.match(sent[0].text,/旧手机卡.*今天到期/);
+  assert.match(sent[0].text,/今日到期\n\n手机卡 · 旧手机卡/);
   db.set('esim_list',JSON.stringify([{...JSON.parse(db.get('esim_list'))[0],remindersEnabled:false}]));
   await worker.scheduled({},env,{});
   assert.equal(sent.length,1);

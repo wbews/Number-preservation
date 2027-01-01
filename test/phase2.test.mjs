@@ -142,3 +142,40 @@ test('未选时间范围时默认全部，15 天提醒边界及星标排序', as
   assert.equal(run('assetStatus({expireDate:dateAt(16)})'), 'safe');
   assert.equal(run("rows.slice().sort(orderBy('far'))[0].starred"), true);
 });
+test('离线预览续期、历史、隐私模式及月末闰年计算', async () => {
+  const { run, click, nodes } = await boot();
+  assert.equal(run("nextDate('2028-01-31',{unit:'month',count:1})"), '2028-02-29');
+  assert.equal(run("nextDate('2028-02-29',{unit:'year',count:1})"), '2029-02-28');
+  assert.equal(
+    run("suggestedDate({category:'sim',cycle:180,expireDate:'2030-02-15'},'2030-01-01')"),
+    '2030-06-30'
+  );
+  assert.equal(
+    run(
+      "suggestedDate({category:'vps',period:{unit:'month',count:1},expireDate:'2030-01-31'},'2030-01-01')"
+    ),
+    '2030-02-28'
+  );
+  assert.equal(
+    run(
+      "suggestedDate({category:'vps',period:{unit:'month',count:1},expireDate:'2030-01-31'},'2030-02-02')"
+    ),
+    '2030-03-02'
+  );
+  assert.equal(run("suggestedDate({},'2030-02-02')"), '');
+  nodes['#renew'] = { elements: { date: {}, until: {} } };
+  await click('renew', 'demo-0');
+  assert.match(nodes['#modal'].innerHTML, /实付金额/);
+  await run(
+    "persist({renewal:{previous:dateAt(),date:dateAt(),until:dateAt(30),note:'<b>续费</b>',amount:78,currency:'CNY'}},'demo-0')"
+  );
+  await click('detail', 'demo-0');
+  assert.match(nodes['#modal'].innerHTML, /续费历史（2）/);
+  assert.match(nodes['#modal'].innerHTML, /78.00 CNY/);
+  assert.match(nodes['#modal'].innerHTML, /&lt;b&gt;续费/);
+  assert.match(nodes['#modal'].innerHTML, /Telegram 消息预览/);
+  await click('close');
+  await click('privacy');
+  await click('detail', 'demo-0');
+  assert.doesNotMatch(nodes['#modal'].innerHTML, /78.00 CNY|续费历史|Telegram 消息预览/);
+});
