@@ -1,3 +1,5 @@
+import { asAsset, categories, updateAsset } from './assets.js';
+
 // 包含完整前端页面的 HTML 模板字符串
 // 注意：前端代码中的 `${}` 和反引号已被安全转义，以确保 Worker 能正确解析
 const HTML_CONTENT = `<!DOCTYPE html>
@@ -5,7 +7,7 @@ const HTML_CONTENT = `<!DOCTYPE html>
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>eSIM 资产与加密账号看板</title>
+    <title>到期提醒助手</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
     <style>
@@ -77,8 +79,8 @@ const HTML_CONTENT = `<!DOCTYPE html>
         <div class="w-20 h-20 bg-white/50 rounded-full flex items-center justify-center mx-auto mb-6 shadow-sm">
             <i class="fa-solid fa-shield-halved text-4xl text-blue-600"></i>
         </div>
-        <h2 class="text-3xl font-extrabold text-gray-900 mb-2">安全验证</h2>
-        <p class="text-gray-600 mb-8 text-sm font-medium">为保护您的卡片与加密账号资产，请获取验证码登录。</p>
+        <h2 class="text-3xl font-extrabold text-gray-900 mb-2">到期提醒助手</h2>
+        <p class="text-gray-600 mb-8 text-sm font-medium">为保护您的资产信息和账号安全，请通过 Telegram 获取验证码登录。</p>
         
         <div class="mb-6 relative">
             <input type="text" id="authCode" placeholder="输入 6 位数验证码" maxlength="6" class="w-full px-4 py-4 rounded-xl border border-gray-300/50 text-center text-2xl tracking-[0.5em] font-mono focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white/70 shadow-inner placeholder-gray-400 placeholder:tracking-normal placeholder:text-base">
@@ -86,11 +88,12 @@ const HTML_CONTENT = `<!DOCTYPE html>
         
         <div class="flex flex-col gap-4 mt-8">
             <button id="loginBtn" onclick="verifyCode()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3.5 px-4 rounded-xl shadow-lg transition-colors flex items-center justify-center gap-2">
-                <i class="fa-solid fa-arrow-right-to-bracket"></i> 登录面板
+                <i class="fa-solid fa-arrow-right-to-bracket"></i> 登录管理面板
             </button>
             <button id="sendCodeBtn" onclick="sendAuthCode()" class="w-full bg-white/60 hover:bg-white/80 text-blue-700 font-bold py-3.5 px-4 rounded-xl border border-blue-200/50 transition-colors flex items-center justify-center gap-2">
-                <i class="fa-brands fa-telegram text-xl"></i> 向 TG 机器人获取验证码
+                <i class="fa-brands fa-telegram text-xl"></i> 向 Telegram 机器人获取验证码
             </button>
+            <p class="text-sm text-gray-600">验证码 5 分钟内有效</p>
         </div>
     </div>
 
@@ -98,10 +101,10 @@ const HTML_CONTENT = `<!DOCTYPE html>
         <div class="flex flex-col md:flex-row justify-between items-center mb-6 border-b border-white/50 pb-4 gap-4">
             <div class="flex gap-4 md:gap-8 items-center justify-center w-full md:w-auto overflow-x-auto">
                 <button onclick="switchTab('esim')" id="tab-esim" class="text-xl md:text-2xl font-extrabold text-blue-700 border-b-4 border-blue-600 pb-2 transition-colors flex items-center gap-2 whitespace-nowrap">
-                    <i class="fa-solid fa-sim-card"></i> eSIM 资产
+                    <i class="fa-solid fa-sim-card"></i> 资产管理
                 </button>
                 <button onclick="switchTab('account')" id="tab-account" class="text-xl md:text-2xl font-extrabold text-gray-500 border-b-4 border-transparent hover:text-blue-500 pb-2 transition-colors flex items-center gap-2 whitespace-nowrap opacity-70">
-                    <i class="fa-solid fa-vault"></i> 账号库 <i class="fa-solid fa-lock text-sm opacity-50" id="tab-lock-icon"></i>
+                    <i class="fa-solid fa-vault"></i> 加密账号库 <i class="fa-solid fa-lock text-sm opacity-50" id="tab-lock-icon"></i>
                 </button>
             </div>
             
@@ -112,14 +115,14 @@ const HTML_CONTENT = `<!DOCTYPE html>
                 
                 <!-- eSIM 面板按钮 -->
                 <button id="btn-add-esim" onclick="openModal()" class="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-full font-bold shadow-lg transition-colors flex items-center gap-2">
-                    <i class="fa-solid fa-plus"></i> 添加号码
+                    <i class="fa-solid fa-plus"></i> 添加资产
                 </button>
                 
                 <!-- 账号库 面板按钮 (默认隐藏) -->
                 <button id="btn-add-account" onclick="openAccountModal()" class="hidden bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-full font-bold shadow-lg transition-colors flex items-center gap-2">
                     <i class="fa-solid fa-plus"></i> 添加账号
                 </button>
-                <button id="btn-lock-vault" onclick="lockVault()" class="hidden bg-gray-600 hover:bg-gray-700 text-white px-4 py-2.5 rounded-full font-bold shadow-lg transition-colors flex items-center gap-2" title="立即锁定保险库">
+                <button id="btn-lock-vault" onclick="lockVault()" class="hidden bg-gray-600 hover:bg-gray-700 text-white px-4 py-2.5 rounded-full font-bold shadow-lg transition-colors flex items-center gap-2" title="立即锁定账号库">
                     <i class="fa-solid fa-lock"></i>
                 </button>
 
@@ -131,7 +134,7 @@ const HTML_CONTENT = `<!DOCTYPE html>
 
         <!-- ================= eSIM 视图 ================= -->
         <div id="view-esim" class="block">
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10" id="stats-container">
+            <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-10" id="stats-container">
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" id="esim-container">
@@ -148,16 +151,16 @@ const HTML_CONTENT = `<!DOCTYPE html>
                 <div class="w-16 h-16 bg-indigo-100 rounded-full flex items-center justify-center mx-auto mb-4 shadow-inner">
                     <i class="fa-solid fa-shield-halved text-3xl text-indigo-600"></i>
                 </div>
-                <h3 class="text-2xl font-bold text-gray-900 mb-3">端到端加密保险库</h3>
-                <p class="text-gray-600 text-sm mb-6 leading-relaxed">您的密码将被 <strong>AES-GCM 算法</strong> 在本地高强度加密。云端仅存储不可读的密文，实现零知识安全。</p>
+                <h3 class="text-2xl font-bold text-gray-900 mb-3">加密账号库</h3>
+                <p class="text-gray-600 text-sm mb-6 leading-relaxed">密码在本机加密后保存。账号、地区和备注未加密，请勿在这些字段填写密码。</p>
                 <div class="mb-4 relative">
-                    <input type="password" id="vaultPassword" placeholder="输入或设置保险库主密码" class="w-full px-4 py-3 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white/80 shadow-inner text-center tracking-widest font-mono placeholder:tracking-normal placeholder:font-sans">
+                    <input type="password" id="vaultPassword" placeholder="输入或设置账号库主密码" class="w-full px-4 py-3 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 bg-white/80 shadow-inner text-center tracking-widest font-mono placeholder:tracking-normal placeholder:font-sans">
                 </div>
                 <button id="unlockVaultBtn" onclick="unlockVault()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 px-4 rounded-xl shadow-lg transition-colors flex items-center justify-center gap-2">
-                    <i class="fa-solid fa-key"></i> 本地派生密钥并解锁
+                    <i class="fa-solid fa-key"></i> 解锁账号库
                 </button>
                 <div class="mt-6 p-3 bg-red-50 rounded-lg border border-red-100">
-                    <p class="text-xs text-red-600 font-medium"><i class="fa-solid fa-triangle-exclamation mr-1"></i> <strong>极度重要：</strong>若遗忘此主密码，所有记录的账号密码将永久无法解密（不可逆）！</p>
+                    <p class="text-xs text-red-600 font-medium"><i class="fa-solid fa-triangle-exclamation mr-1"></i> 请妥善保管账号库主密码。若遗忘主密码，已加密的密码将无法恢复。</p>
                 </div>
             </div>
 
@@ -166,7 +169,7 @@ const HTML_CONTENT = `<!DOCTYPE html>
                 <div class="mb-6 text-sm text-green-700 flex items-center justify-between bg-green-50/80 p-3 rounded-xl border border-green-200 shadow-sm backdrop-blur-sm">
                     <div class="flex items-center gap-2">
                         <i class="fa-solid fa-lock-open text-green-600 text-lg"></i>
-                        <span>保险库已成功解密。<span class="hidden md:inline">密码在您的设备本地解密，传输与存储均为极高安全的 AES 密文。</span></span>
+                        <span>加密账号库<span class="hidden md:inline">密码仅在本机解密。</span></span>
                     </div>
                 </div>
                 
@@ -186,40 +189,40 @@ const HTML_CONTENT = `<!DOCTYPE html>
                 <i class="fa-solid fa-xmark"></i>
             </button>
             <h3 class="text-2xl font-bold text-gray-900 mb-6 flex items-center gap-2" id="modalTitle">
-                <i class="fa-solid fa-file-circle-plus text-blue-600"></i> 新增 eSIM
+                <i class="fa-solid fa-file-circle-plus text-blue-600"></i> 添加资产
             </h3>
             
             <form id="addForm" onsubmit="submitForm(event)">
                 <div class="mb-4">
-                    <label class="block text-gray-700 text-sm font-bold mb-2">卡片名称 (必填)</label>
+                    <label class="block text-gray-700 text-sm font-bold mb-2">资产名称（必填）</label>
                     <input type="text" id="simName" required placeholder="例如：KnowRoaming" class="w-full px-4 py-2 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white/80">
                 </div>
                 <div class="mb-4">
-                    <label class="block text-gray-700 text-sm font-bold mb-2">手机号码带区号 (选填)</label>
+                    <label class="block text-gray-700 text-sm font-bold mb-2">手机号码（含国际区号，选填）</label>
                     <input type="text" id="simNumber" placeholder="例如：+1 234 567 8900" class="w-full px-4 py-2 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white/80">
                 </div>
                 <div class="mb-4">
-                    <label class="block text-gray-700 text-sm font-bold mb-2">保号周期 (单位：天，必填)</label>
-                    <input type="number" id="simCycle" required placeholder="例如：180" class="w-full px-4 py-2 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white/80">
+                    <label class="block text-gray-700 text-sm font-bold mb-2">保号周期（天，选填）</label>
+                    <input type="number" id="simCycle" min="1" placeholder="例如：180" class="w-full px-4 py-2 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white/80">
                 </div>
                 <div class="mb-4">
-                    <label class="block text-gray-700 text-sm font-bold mb-2">本次到期日 (必填)</label>
+                    <label class="block text-gray-700 text-sm font-bold mb-2">本次到期日（必填）</label>
                     <input type="date" id="simExpire" required class="w-full px-4 py-2 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white/80">
                 </div>
                 
                 <div class="mb-4 p-4 rounded-xl bg-blue-50/50 border border-blue-100">
-                    <h4 class="text-sm font-bold text-gray-700 mb-3 flex items-center gap-2"><i class="fa-solid fa-bell text-blue-500"></i> 定制 Telegram 提醒规则</h4>
+                    <h4 class="text-sm font-bold text-gray-700 mb-3 flex items-center gap-2"><i class="fa-solid fa-bell text-blue-500"></i> 自定义 Telegram 提醒规则</h4>
                     <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
                         <div>
-                            <label class="block text-gray-600 text-xs font-bold mb-1" title="距离到期还有多少天时开始发送电报提醒">提前提醒(天)</label>
+                            <label class="block text-gray-600 text-xs font-bold mb-1" title="距离到期还有多少天时开始发送电报提醒">提前提醒（天）</label>
                             <input type="number" id="simNotifyAdvance" placeholder="默认: 15" min="0" class="w-full px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white/80 text-sm">
                         </div>
                         <div>
-                            <label class="block text-gray-600 text-xs font-bold mb-1" title="每隔几天发送一次提醒">提醒间隔(天)</label>
+                            <label class="block text-gray-600 text-xs font-bold mb-1" title="每隔几天发送一次提醒">提醒间隔（天）</label>
                             <input type="number" id="simNotifyInterval" placeholder="默认: 1" min="1" class="w-full px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white/80 text-sm">
                         </div>
                         <div>
-                            <label class="block text-gray-600 text-xs font-bold mb-1" title="总共提醒的次数上限，0或留空表示不限制">最高次数限制</label>
+                            <label class="block text-gray-600 text-xs font-bold mb-1" title="总共提醒的次数上限，0或留空表示不限制">最多提醒次数</label>
                             <input type="number" id="simNotifyCount" placeholder="默认: 不限" min="0" class="w-full px-3 py-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white/80 text-sm">
                         </div>
                     </div>
@@ -230,7 +233,7 @@ const HTML_CONTENT = `<!DOCTYPE html>
                     <input type="text" id="simPlatforms" placeholder="例如：Telegram, Google, ChatGPT" class="w-full px-4 py-2 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white/80">
                 </div>
                 <div class="mb-6">
-                    <label class="block text-gray-700 text-sm font-bold mb-2">备注 / 保号要求 (选填)</label>
+                    <label class="block text-gray-700 text-sm font-bold mb-2">备注 / 保号要求（选填）</label>
                     <input type="text" id="simRemark" placeholder="例如：发送短信到某号码 或 充值5元" class="w-full px-4 py-2 rounded-xl border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white/80">
                 </div>
                 
@@ -303,6 +306,7 @@ const HTML_CONTENT = `<!DOCTYPE html>
 
     <script>
         // API 路由前缀
+        const categoryLabels = ${JSON.stringify(categories)};
         const WORKER_API_URL = "/api/esims";
         const WORKER_API_ACCOUNT_URL = "/api/accounts";
         
@@ -443,7 +447,7 @@ const HTML_CONTENT = `<!DOCTYPE html>
                 
                 btnAddEsim.classList.add('hidden');
                 
-                // 判断保险库是否已解锁
+                // 判断账号库是否已解锁
                 if (vaultMasterKey) {
                     btnAddAccount.classList.remove('hidden');
                     btnLockVault.classList.remove('hidden');
@@ -538,7 +542,7 @@ const HTML_CONTENT = `<!DOCTYPE html>
             return defaultIcon; 
         }
 
-        document.getElementById('current-date').innerText = new Date().toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' });
+        document.getElementById('current-date').innerText = new Date().toLocaleDateString('zh-CN', { month: 'short', day: 'numeric', timeZone: 'Asia/Shanghai' });
         
         window.onload = () => {
             if (localStorage.getItem('esim_auth_token')) {
@@ -571,7 +575,7 @@ const HTML_CONTENT = `<!DOCTYPE html>
                         if (timeLeft <= 0) {
                             clearInterval(countdownInterval);
                             btn.disabled = false;
-                            btn.innerHTML = '<i class="fa-brands fa-telegram text-xl mr-2"></i> 向 TG 机器人获取验证码';
+                            btn.innerHTML = '<i class="fa-brands fa-telegram text-xl mr-2"></i> 向 Telegram 机器人获取验证码';
                         } else {
                             btn.innerHTML = \`<i class="fa-solid fa-clock mr-2"></i> \${timeLeft} 秒后可重发\`;
                         }
@@ -579,12 +583,12 @@ const HTML_CONTENT = `<!DOCTYPE html>
                 } else {
                     alert("发送失败: " + (data.message || "后端未配置机器人信息"));
                     btn.disabled = false;
-                    btn.innerHTML = '<i class="fa-brands fa-telegram text-xl mr-2"></i> 向 TG 机器人获取验证码';
+                    btn.innerHTML = '<i class="fa-brands fa-telegram text-xl mr-2"></i> 向 Telegram 机器人获取验证码';
                 }
             } catch (e) {
                 alert("网络错误，发送失败");
                 btn.disabled = false;
-                btn.innerHTML = '<i class="fa-brands fa-telegram text-xl mr-2"></i> 向 TG 机器人获取验证码';
+                btn.innerHTML = '<i class="fa-brands fa-telegram text-xl mr-2"></i> 向 Telegram 机器人获取验证码';
             }
         }
 
@@ -667,20 +671,21 @@ const HTML_CONTENT = `<!DOCTYPE html>
 
             let safeCount = 0;
             let warningCount = 0;
-            let dangerCount = 0;
-            
-            const today = new Date();
-            today.setHours(0, 0, 0, 0);
+            let dueCount = 0;
+            let expiredCount = 0;
+            // 与定时任务对齐，按北京时间的日历日期计算。
+            const today = new Date(Date.now() + 8 * 3600000);
+            today.setUTCHours(0, 0, 0, 0);
 
             if(esims.length === 0) {
-                container.innerHTML = \`<div class="col-span-full text-center py-16 text-gray-500"><i class="fa-solid fa-box-open text-4xl mb-3"></i><p>还没有添加任何号码，点击右上角添加吧！</p></div>\`;
+                container.innerHTML = \`<div class="col-span-full text-center py-16 text-gray-500"><i class="fa-solid fa-box-open text-4xl mb-3"></i><p>暂无资产，点击右上角「添加资产」开始使用。</p></div>\`;
             }
 
             esims.sort((a, b) => new Date(a.expireDate) - new Date(b.expireDate));
 
             esims.forEach(sim => {
                 const expDate = new Date(sim.expireDate);
-                expDate.setHours(0, 0, 0, 0);
+                expDate.setUTCHours(0, 0, 0, 0);
                 const diffTime = expDate - today;
                 const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
                 
@@ -689,10 +694,8 @@ const HTML_CONTENT = `<!DOCTYPE html>
                 const interval = sim.notifyInterval !== undefined && sim.notifyInterval !== "" ? parseInt(sim.notifyInterval) : 1;
                 const maxCount = sim.notifyCount !== undefined && sim.notifyCount !== "" ? parseInt(sim.notifyCount) : 0;
                 
-                const warningLimit = Math.max(45, advance + 15);
-
                 let statusColor = "bg-green-500";
-                let statusText = "状态安全";
+                let statusText = "正常";
                 let badgeClass = "bg-green-100 text-green-800";
                 let icon = "fa-check-circle text-green-500";
 
@@ -701,18 +704,13 @@ const HTML_CONTENT = `<!DOCTYPE html>
                     statusText = diffDays === 0 ? "今日到期" : "已过期";
                     badgeClass = "bg-gray-100 text-gray-800";
                     icon = "fa-times-circle text-gray-500";
-                    dangerCount++;
+                    if (diffDays === 0) dueCount++;
+                    else expiredCount++;
                 } else if (diffDays <= advance) {
                     statusColor = "bg-red-500";
-                    statusText = "即将过期";
+                    statusText = "即将到期";
                     badgeClass = "bg-red-100 text-red-800";
                     icon = "fa-triangle-exclamation text-red-500";
-                    dangerCount++;
-                } else if (diffDays <= warningLimit) {
-                    statusColor = "bg-yellow-400";
-                    statusText = "建议关注";
-                    badgeClass = "bg-yellow-100 text-yellow-800";
-                    icon = "fa-bell text-yellow-500";
                     warningCount++;
                 } else {
                     safeCount++;
@@ -745,13 +743,13 @@ const HTML_CONTENT = `<!DOCTYPE html>
                     <div class="glass-card rounded-2xl p-6 relative overflow-hidden group flex flex-col h-full">
                         
                         <div class="absolute top-4 right-4 flex gap-1.5 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-all duration-300 z-20 bg-white/80 p-1.5 rounded-full backdrop-blur-md border border-white/60 shadow-sm">
-                            <button onclick="openEditModal('\${sim.id}')" class="text-green-600 hover:text-white hover:bg-green-500 bg-white w-8 h-8 rounded-full flex items-center justify-center transition-colors shadow-sm" title="编辑卡片资料">
+                            <button onclick="openEditModal('\${sim.id}')" class="text-green-600 hover:text-white hover:bg-green-500 bg-white w-8 h-8 rounded-full flex items-center justify-center transition-colors shadow-sm" title="编辑资产信息">
                                 <i class="fa-solid fa-pen text-sm"></i>
                             </button>
                             <button onclick="renewEsim('\${sim.id}', \${sim.cycle || 0})" class="text-blue-600 hover:text-white hover:bg-blue-500 bg-white w-8 h-8 rounded-full flex items-center justify-center transition-colors shadow-sm" title="一键续期（按周期顺延）">
                                 <i class="fa-solid fa-rotate-right text-sm"></i>
                             </button>
-                            <button onclick="deleteEsim('\${sim.id}')" class="text-red-500 hover:text-white hover:bg-red-500 bg-white w-8 h-8 rounded-full flex items-center justify-center transition-colors shadow-sm" title="删除号码">
+                            <button onclick="deleteEsim('\${sim.id}')" class="text-red-500 hover:text-white hover:bg-red-500 bg-white w-8 h-8 rounded-full flex items-center justify-center transition-colors shadow-sm" title="删除资产">
                                 <i class="fa-solid fa-trash-can text-sm"></i>
                             </button>
                         </div>
@@ -764,7 +762,7 @@ const HTML_CONTENT = `<!DOCTYPE html>
                         <div class="flex justify-between items-center mb-4 gap-2">
                             <p class="text-gray-600 font-mono text-sm flex items-center gap-2 truncate">
                                 <span class="flex items-center shrink-0">\${flagHTML}</span>
-                                <span class="truncate">\${escapeHtml(sim.number) || '未登记号码'}</span>
+                                <span class="truncate">\${escapeHtml(sim.number) || escapeHtml(categoryLabels[sim.category] || sim.category || '手机卡')}</span>
                             </p>
                             <span class="px-2.5 py-1 rounded-full text-[11px] font-bold shadow-sm whitespace-nowrap flex-shrink-0 \${badgeClass}">
                                 <i class="fa-solid \${icon} mr-1"></i>\${statusText}
@@ -793,29 +791,19 @@ const HTML_CONTENT = `<!DOCTYPE html>
                 container.innerHTML += cardHTML;
             });
 
-            statsContainer.innerHTML = \`
-                <div class="glass-card rounded-2xl p-5 flex items-center justify-between border-l-4 border-l-green-500">
-                    <div>
-                        <p class="text-gray-500 text-sm font-bold uppercase">安全卡片</p>
-                        <p class="text-3xl font-black text-gray-800 mt-1">\${safeCount}</p>
-                    </div>
-                    <i class="fa-solid fa-shield-check text-4xl text-green-200"></i>
+            const stats = [
+                ['资产总数', esims.length, 'border-l-blue-500'],
+                ['正常', safeCount, 'border-l-green-500'],
+                ['即将到期', warningCount, 'border-l-yellow-400'],
+                ['今日到期', dueCount, 'border-l-red-500'],
+                ['已过期', expiredCount, 'border-l-gray-500']
+            ];
+            statsContainer.innerHTML = stats.map(([label, count, color]) => \`
+                <div class="glass-card rounded-2xl p-4 border-l-4 \${color}">
+                    <p class="text-gray-600 text-sm font-bold">\${label}</p>
+                    <p class="text-3xl font-black text-gray-800 mt-1">\${count}</p>
                 </div>
-                <div class="glass-card rounded-2xl p-5 flex items-center justify-between border-l-4 border-l-yellow-400">
-                    <div>
-                        <p class="text-gray-500 text-sm font-bold uppercase">建议关注</p>
-                        <p class="text-3xl font-black text-gray-800 mt-1">\${warningCount}</p>
-                    </div>
-                    <i class="fa-solid fa-clock text-4xl text-yellow-200"></i>
-                </div>
-                <div class="glass-card rounded-2xl p-5 flex items-center justify-between border-l-4 border-l-red-500">
-                    <div>
-                        <p class="text-gray-500 text-sm font-bold uppercase">告警/过期</p>
-                        <p class="text-3xl font-black text-gray-800 mt-1">\${dangerCount}</p>
-                    </div>
-                    <i class="fa-solid fa-siren-on text-4xl text-red-200"></i>
-                </div>
-            \`;
+            \`).join('');
         }
 
         async function submitForm(e) {
@@ -850,7 +838,7 @@ const HTML_CONTENT = `<!DOCTYPE html>
                 if (response.status === 401) { logout(); return; }
                 if (response.ok) {
                     closeModal();
-                    showToast(editingId ? "修改卡片成功" : "添加卡片成功");
+                    showToast(editingId ? "资产信息已更新。" : "资产已添加，系统将按照设置的提醒规则发送通知。");
                     await fetchEsimData(); 
                 } else {
                     alert("保存失败，请检查数据。");
@@ -858,15 +846,15 @@ const HTML_CONTENT = `<!DOCTYPE html>
             } catch (error) {
                 alert("网络错误，保存失败。");
             } finally {
-                btn.innerHTML = '保存并监控';
+                btn.innerHTML = editingId ? '保存修改' : '保存并监控';
                 btn.disabled = false;
             }
         }
 
-        // ================= 加密保险库控制逻辑 =================
+        // ================= 加密账号库控制逻辑 =================
         async function unlockVault() {
             const pwdInput = document.getElementById('vaultPassword').value;
-            if (!pwdInput) return alert("保险库密码不能为空！");
+            if (!pwdInput) return alert("账号库密码不能为空！");
             
             const btn = document.getElementById('unlockVaultBtn');
             btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 派生密钥中...';
@@ -884,13 +872,13 @@ const HTML_CONTENT = `<!DOCTYPE html>
                 document.getElementById('btn-add-account').classList.remove('hidden');
                 document.getElementById('tab-lock-icon').className = "fa-solid fa-lock-open text-sm text-green-500 opacity-80";
                 
-                showToast("密钥派生成功，正在解密...");
+                showToast("正在读取账号...");
                 await fetchAccountData();
             } catch (e) {
                 console.error(e);
                 alert("解锁发生错误");
             } finally {
-                btn.innerHTML = '<i class="fa-solid fa-key"></i> 本地派生密钥并解锁';
+                btn.innerHTML = '<i class="fa-solid fa-key"></i> 解锁账号库';
                 btn.disabled = false;
             }
         }
@@ -904,7 +892,7 @@ const HTML_CONTENT = `<!DOCTYPE html>
             document.getElementById('account-container').innerHTML = ''; // 清除 DOM 中的加密数据
             document.getElementById('tab-lock-icon').className = "fa-solid fa-lock text-sm opacity-50";
             
-            showToast("保险库已锁定，密钥已从内存销毁");
+            showToast("账号库已锁定");
         }
 
         // 密码相关操作
@@ -1255,7 +1243,7 @@ const HTML_CONTENT = `<!DOCTYPE html>
 
         function renewEsim(id, cycle) {
             if (!cycle || cycle === 0) {
-                alert("该卡片未设置保号周期，无法自动计算日期。请直接点击编辑修改。");
+                alert("该资产未设置保号周期，无法自动计算日期。请直接点击编辑修改。");
                 return;
             }
             
@@ -1289,7 +1277,7 @@ const HTML_CONTENT = `<!DOCTYPE html>
                         if (response.status === 401) { logout(); return; }
                         if (response.ok) {
                             closeConfirmModal();
-                            showToast("卡片已顺延续期");
+                            showToast("资产已续期");
                             await fetchEsimData(); 
                         } else {
                             alert("续期失败。");
@@ -1308,7 +1296,7 @@ const HTML_CONTENT = `<!DOCTYPE html>
         function deleteEsim(id) {
             openConfirmModal({
                 title: '确认删除',
-                message: '确定要删除这个号码记录吗？此操作无法恢复。',
+                message: '确定要删除该资产吗？删除后将停止发送相关提醒，此操作无法恢复。',
                 btnText: '<i class="fa-solid fa-trash-can"></i> 确定删除',
                 btnClass: 'bg-red-500 hover:bg-red-600 text-white shadow-red-500/30',
                 iconBgClass: 'bg-red-50/80 border border-red-100',
@@ -1329,7 +1317,7 @@ const HTML_CONTENT = `<!DOCTYPE html>
                         if (response.status === 401) { logout(); return; }
                         if (response.ok) {
                             closeConfirmModal();
-                            showToast("卡片已删除");
+                            showToast("资产已删除");
                             await fetchEsimData(); 
                         } else {
                             alert("删除失败。");
@@ -1347,10 +1335,11 @@ const HTML_CONTENT = `<!DOCTYPE html>
 
         function openModal() {
             editingId = null;
-            document.getElementById('modalTitle').innerHTML = '<i class="fa-solid fa-file-circle-plus text-blue-600"></i> 新增 eSIM';
+            document.getElementById('modalTitle').innerHTML = '<i class="fa-solid fa-file-circle-plus text-blue-600"></i> 添加资产';
             const modal = document.getElementById('addModal');
             const content = document.getElementById('modalContent');
-            document.getElementById('addForm').reset(); 
+            document.getElementById('addForm').reset();
+            document.getElementById('submitBtn').textContent = '保存并监控';
             
             modal.classList.remove('hidden');
             setTimeout(() => {
@@ -1364,7 +1353,8 @@ const HTML_CONTENT = `<!DOCTYPE html>
             if (!sim) return;
             
             editingId = id;
-            document.getElementById('modalTitle').innerHTML = '<i class="fa-solid fa-pen-to-square text-green-600"></i> 编辑 eSIM';
+            document.getElementById('submitBtn').textContent = '保存修改';
+            document.getElementById('modalTitle').innerHTML = '<i class="fa-solid fa-pen-to-square text-green-600"></i> 编辑资产';
             
             document.getElementById('simName').value = sim.name || '';
             document.getElementById('simNumber').value = sim.number || '';
@@ -1449,7 +1439,7 @@ export default {
         await env.ESIM_DB.put("admin_auth_code", code, { expirationTtl: 300 });
         await env.ESIM_DB.put("admin_auth_attempts", "0", { expirationTtl: 300 }); 
 
-        const text = `🔐 <b>【eSIM 看板安全验证】</b>\n\n有人正在尝试登录您的网页版数据面板。\n\n您的动态登录验证码是：<code>${code}</code>\n\n<i>(该验证码 5 分钟内有效。如非本人操作，请忽略，系统已开启防爆破保护)</i>`;
+        const text = `🔐 <b>【到期提醒助手 · 登录验证】</b>\n\n有人正在尝试登录您的管理面板。\n\n您的动态登录验证码是：<code>${code}</code>\n\n<i>(该验证码 5 分钟内有效。如非本人操作，请忽略，系统已开启防爆破保护)</i>`;
         const tgUrl = `https://api.telegram.org/bot${tgToken}/sendMessage`;
         const tgRes = await fetch(tgUrl, {
           method: "POST",
@@ -1512,20 +1502,20 @@ export default {
       let esims;
       try {
         esims = await env.ESIM_DB.get("esim_list", { type: "json" });
-        if (!esims) esims = []; 
+        if (esims == null) esims = [];
+        if (!Array.isArray(esims)) return Response.json({error: "资产列表格式错误"}, {status: 500, headers: corsHeaders});
       } catch (err) {
         return new Response(JSON.stringify({ error: "KV 未绑定" }), { status: 500, headers: { "Content-Type": "application/json", ...corsHeaders } });
       }
 
       if (request.method === "GET") {
-        return new Response(JSON.stringify(esims), { headers: { "Content-Type": "application/json", ...corsHeaders } });
+        return new Response(JSON.stringify(esims.map(asAsset)), { headers: { "Content-Type": "application/json", ...corsHeaders } });
       }
 
       if (request.method === "POST") {
         try {
-          const newSim = await request.json();
-          if (!newSim.name || !newSim.expireDate) return new Response(JSON.stringify({ success: false, message: "参数错误" }), { status: 400, headers: corsHeaders });
-          newSim.id = Date.now().toString(); 
+          const newSim = updateAsset({ id: crypto.randomUUID() }, await request.json());
+          if (!newSim) return new Response(JSON.stringify({ success: false, message: "参数错误" }), { status: 400, headers: corsHeaders });
           esims.push(newSim);
           await env.ESIM_DB.put("esim_list", JSON.stringify(esims)); 
           return new Response(JSON.stringify({ success: true }), { headers: corsHeaders });
@@ -1534,25 +1524,12 @@ export default {
 
       if (request.method === "PUT") {
         try {
-          const { id, expireDate, name, number, cycle, remark, platforms, notifyAdvance, notifyInterval, notifyCount } = await request.json();
-          let found = false;
-          esims = esims.map(sim => {
-            if (sim.id === id) { 
-                found = true; 
-                if (expireDate !== undefined) sim.expireDate = expireDate;
-                if (name !== undefined) sim.name = name;
-                if (number !== undefined) sim.number = number;
-                if (cycle !== undefined) sim.cycle = cycle;
-                if (remark !== undefined) sim.remark = remark;
-                if (platforms !== undefined) sim.platforms = platforms; 
-                if (notifyAdvance !== undefined) sim.notifyAdvance = notifyAdvance;
-                if (notifyInterval !== undefined) sim.notifyInterval = notifyInterval;
-                if (notifyCount !== undefined) sim.notifyCount = notifyCount;
-                return sim; 
-            }
-            return sim;
-          });
-          if (!found) return new Response(JSON.stringify({ success: false, message: "未找到记录" }), { status: 404, headers: corsHeaders });
+          const changes = await request.json();
+          const index = esims.findIndex(sim => sim.id === changes.id);
+          if (index < 0) return Response.json({ success: false, message: "未找到记录" }, { status: 404, headers: corsHeaders });
+          const updated = updateAsset(esims[index], changes);
+          if (!updated) return Response.json({ success: false, message: "参数错误" }, { status: 400, headers: corsHeaders });
+          esims[index] = updated;
           await env.ESIM_DB.put("esim_list", JSON.stringify(esims)); 
           return new Response(JSON.stringify({ success: true }), { headers: corsHeaders });
         } catch (err) { return new Response(JSON.stringify({ success: false }), { status: 400, headers: corsHeaders }); }
@@ -1652,6 +1629,7 @@ export default {
     let messages = [];
 
     esims.forEach(sim => {
+      if (sim.remindersEnabled === false) return;
       const expDate = new Date(sim.expireDate);
       expDate.setUTCHours(0, 0, 0, 0); 
       
@@ -1682,13 +1660,13 @@ export default {
 
             if (shouldNotify) {
                 let notifyProgress = maxCount > 0 ? ` (第 ${currentCount}/${maxCount} 次)` : '';
-                messages.push(`⚠️ 【eSIM 保号提醒】${notifyProgress}\n📱 卡名: ${sim.name}\n📞 号码: ${sim.number || '未填写'}\n🔄 周期: ${cycleText}\n📅 到期: ${sim.expireDate}${remarkText}${platformsText}\n⏳ 剩余: ${diffDays} 天！\n👉 请尽快处理续期！`);
+                messages.push(`⚠️ 【到期提醒助手 · 到期提醒】${notifyProgress}\n📌 资产名称: ${sim.name}\n${sim.number ? '📞 号码: ' + sim.number + '\n' : ''}🔄 周期: ${cycleText}\n📅 到期: ${sim.expireDate}${remarkText}${platformsText}\n⏳ 剩余: ${diffDays} 天！\n👉 请尽快处理续期！`);
             }
         }
       } else if (diffDays === 0) {
-        messages.push(`🚨 【eSIM 紧急提醒】\n📱 卡名: ${sim.name} 今天到期！${remarkText}${platformsText}`);
+        messages.push(`🚨 【到期提醒助手 · 今日到期】\n📌 资产名称: ${sim.name} 今天到期！${remarkText}${platformsText}`);
       } else if (diffDays < 0 && Math.abs(diffDays) % 7 === 0) {
-        messages.push(`❌ 【eSIM 停机警告】\n📱 卡名: ${sim.name} 已过期 ${Math.abs(diffDays)} 天。${remarkText}${platformsText}`);
+        messages.push(`❌ 【到期提醒助手 · 已过期】\n📌 资产名称: ${sim.name} 已过期 ${Math.abs(diffDays)} 天。${remarkText}${platformsText}`);
       }
     });
 
@@ -1700,8 +1678,7 @@ export default {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ 
           chat_id: tgChat, 
-          text: text, 
-          parse_mode: "HTML" 
+          text: text
         })
       });
     }
