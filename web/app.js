@@ -131,11 +131,37 @@ function openMenu(anchor, content) {
       box.bottom + menu.offsetHeight + 8 > innerHeight ? box.top - menu.offsetHeight - 6 : box.bottom + 6
     ) + 'px';
 }
+const themeNames = {
+  auto: '跟随系统', light: '简约浅色', dark: '简约深色',
+  classic: '经典流彩', aurora: '极光之夜', mint: '清新薄荷',
+};
+const glassThemes = new Set(['classic', 'aurora', 'mint']);
+let motion = getPref('motion', '1') !== '0';
 function applyTheme() {
-  document.documentElement.dataset.theme =
-    theme === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : theme;
+  if (!Object.hasOwn(themeNames, theme)) theme = 'auto';
+  const data = document.documentElement.dataset;
+  const dark = theme === 'auto' ? matchMedia('(prefers-color-scheme: dark)').matches
+    : theme === 'dark' || theme === 'aurora';
+  const skin = glassThemes.has(theme) ? theme : '';
+  const palette = dark ? 'dark' : 'light';
+  if (data.theme && (data.theme !== palette || (data.skin || '') !== skin)) {
+    data.switching = 'true';
+    // Commit the new palette before allowing pointer transitions again.
+    setTimeout(() => delete data.switching, 50);
+  }
+  data.theme = palette;
+  if (skin) data.skin = skin;
+  else delete data.skin;
+  data.motion = motion ? 'on' : 'off';
 }
-const themeNames = { auto: '跟随系统', light: '浅色', dark: '深色' };
+function themeChoices(large = false) {
+  return Object.entries(themeNames).map(([id, name]) =>
+    `<button type="button" data-a="applyTheme" data-id="${id}" aria-pressed="${theme === id}">
+      <span aria-hidden="true" class="swatch ${id}">${large ? '<i></i>' : ''}</span>${name}
+      ${theme === id ? ico('Check', 16) : ''}
+    </button>`
+  ).join('');
+}
 function header() {
   $('.brand').disabled = false;
   applyTheme();
@@ -908,12 +934,16 @@ function renewal(a) {
   suggest();
 }
 function settings() {
-  root.innerHTML = `<div class="title row"><h1>系统设置</h1></div><div class="panel settings"><h2>显示偏好</h2><div class="pair">${select(
-    '页面主题',
-    'theme',
-    themeNames,
-    theme
-  )}${select('默认货币', 'currency', toMap(moneyCodes), defaultCurrency)}</div>
+  root.innerHTML = `<div class="title row"><h1>系统设置</h1></div><div class="panel settings"><h2>显示偏好</h2><div>
+ <h3>页面主题</h3>
+ <div class="themeChoices" role="group" aria-label="页面主题">${themeChoices(true)}</div>
+ </div>
+ <div class="pair">
+ ${select('默认货币', 'currency', toMap(moneyCodes), defaultCurrency)}
+ <div class="motionPref" ${glassThemes.has(theme) ? '' : 'hidden'}>
+ <button type="button" role="switch" data-a="motion" aria-checked="${motion}">动态背景<span></span></button>
+ <small class="reducedNote">系统已开启减少动态效果，背景保持静止。</small>
+ </div></div>
  <h2>数据备份</h2>
  <div class="row backupActions">${
    btn('backup', '导出加密备份', '', 'primary') +
@@ -942,11 +972,6 @@ function settings() {
         }</div>`
     )
     .join('')}</div>${btn('editCat', '添加分类', 'Plus', 'outline')}</details></div>`;
-  $('[name=theme]').onchange = (e) => {
-    theme = e.target.value;
-    pref('theme', theme);
-    header();
-  };
   $('[name=currency]').onchange = (e) => {
     defaultCurrency = e.target.value;
     pref('currency', defaultCurrency);
@@ -1236,17 +1261,22 @@ async function action(el) {
       await api('accounts', 'DELETE', { id });
       return readVault(vaultKey);
     case 'theme':
-      return openMenu(
-        el,
-        Object.entries(themeNames)
-          .map(([v, t]) => btn('applyTheme', t, theme === v ? 'Check' : '', '', v))
-          .join('')
-      );
+      return openMenu(el, themeChoices());
+    case 'motion':
+      motion = !motion;
+      pref('motion', motion ? '1' : '0');
+      applyTheme();
+      $('[data-a=motion]').setAttribute('aria-checked', String(motion));
+      return;
     case 'applyTheme':
+      if (!Object.hasOwn(themeNames, id)) return;
       theme = id;
       pref('theme', theme);
       header();
-      if (page === 'settings') settings();
+      if (page === 'settings') {
+        $('.themeChoices').innerHTML = themeChoices(true);
+        $('.motionPref').hidden = !glassThemes.has(theme);
+      }
       return;
     case 'privacy':
       privacy = !privacy;
@@ -1462,7 +1492,10 @@ addEventListener('resize', () => {
   if ($('#stats')) render();
 });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-  if (theme === 'auto') applyTheme();
+  if (theme === 'auto') {
+    if (session()) header();
+    else applyTheme();
+  }
 });
 async function start() {
   applyTheme();

@@ -6,7 +6,7 @@ const read = (f) => fs.readFileSync('web/' + f, 'utf8');
 const preview = process.argv[2];
 const html = read('layout.html')
   .replace('</head>', () => '<!-- ' + read('LICENSE-lucide').replaceAll('--', '—') + ' -->\n</head>')
-  .replace('/*CSS*/', () => read('style.css'))
+  .replace('/*CSS*/', () => read('style.css') + '\n' + read('themes.css'))
   .replace('/*CODE*/', () =>
     [
       'const labels=' + JSON.stringify(categories) + ', icons=' + read('icons.json').trim() + ';',
